@@ -6,8 +6,8 @@ Guidance for Claude Code when working in this repository.
 
 The public AdGem Android example app (`AdGem/Android-Example`, a **public** repository: everything
 committed here is visible to publishers). It is the short version of the integration guide: one
-`Application` that initializes the SDK and one `Activity` that sets a player, registers the offer
-wall callback and shows the wall from a button.
+`Application` that configures the SDK and hears its events, and one `Activity` that builds the
+player, prepares its session and shows the wall from a button.
 
 It consumes the **published** `com.adgem:adgem-android` from Maven Central, never a local build of
 `Android-SDK`. Its job is to show what a publisher does with the version they can download today.
@@ -33,29 +33,61 @@ describe the same SDK version and the same API.
 ./gradlew :app:clean :app:build # what CI runs second
 ```
 
-Verified with JDK 21 and `ANDROID_HOME` set: `:app:test :app:assembleDebug :app:lint` succeeds.
-Not verified: running the app on an emulator.
+Verified with JDK 21 and `ANDROID_HOME` set: `:app:test :app:assembleDebug :app:lint` succeeds,
+and on an emulator the wall opens and closes with the events the docs list. The example's App ID
+has no offers, so `OfferwallLoaded` reports a count of 0.
 
 ## Layout
 
-- `app/src/main/kotlin/com/adgem/example/ExampleApplication.kt`: `AdGem.initialize` with the
-  example's App ID (`APP_ID`).
-- `app/src/main/kotlin/com/adgem/example/AdGemActivity.kt`: player metadata, the
-  `OfferwallCallback`, the show button and the SDK version footer (read from the SDK's own
-  `com.adgem.android.BuildConfig`).
+- `app/src/main/kotlin/com/adgem/example/ExampleApplication.kt`: `AdGem.configure` with the
+  example's App ID (`APP_ID`), and the `AdGemEventListener`. Every event goes to Logcat under the
+  tag `AdGemExample`; `OfferwallClosed` and `OfferwallFailed` also show a toast.
+- `app/src/main/kotlin/com/adgem/example/AdGemActivity.kt`: builds the player from a stored random
+  ID, calls `AdGem.prepare` in `onCreate`, and `AdGem.showOfferwall` from the button.
 - `app/google-services.json`: the Firebase project used for App Distribution. No Google Services
   plugin is applied; it is not read by the build.
 
 ## The SDK version, and what it drags in
 
 The SDK version is the `com.adgem:adgem-android` line in `app/build.gradle.kts`, and nowhere else
-in code. The SDK's own requirements set the toolchain: 5.x needs AGP 9.1+ and `compileSdk` 37
-because of its `androidx.core` dependency. AGP 9 supplies Kotlin itself, so the
-`org.jetbrains.kotlin.android` plugin must not come back.
+in code. The SDK needs `compileSdk` 33 and Java 11; the app's AGP 9 and `compileSdk` 37 are its
+own choice, above that floor, and the README states the SDK's requirements, not the app's. AGP 9
+supplies Kotlin itself, so the `org.jetbrains.kotlin.android` plugin must not come back.
 
 A major SDK bump is an API migration, not a version change: Dependabot opens the PR, but the app
 won't compile until `ExampleApplication`, `AdGemActivity` and every README snippet move to the
-new API, with an "Upgrading from" note in the README for each removed call.
+new API. The README links the docs' migration guide rather than repeating it.
+
+Rules the code follows because the SDK requires them:
+
+- The listener is held strongly until `close()`, so it is the `Application`, never an `Activity`.
+- The player goes with every `showOfferwall`, from a live `Activity`.
+- No reward is handled on the device: rewards reach the publisher's server as postbacks.
+- Nothing reads the SDK's `BuildConfig`: it is not part of the SDK's public API.
+
+### Trying an SDK version before it is published
+
+CI resolves the SDK from Maven Central only, so a PR for an unreleased version fails there until
+the release. To build against it locally, publish it from `Android-SDK` into a directory, then
+point this build at that directory with an init script kept outside the repository, so no local
+path is committed:
+
+```bash
+# in an export of the Android-SDK branch to test
+./gradlew :library:publishProductionPublicationToMavenLocal -PskipSigning \
+    -PVERSION_NAME=<version> -Dmaven.repo.local=<repo-dir>
+```
+
+```kotlin
+// <outside-the-repo>/local-sdk.init.gradle.kts
+settingsEvaluated {
+    dependencyResolutionManagement.repositories.maven { url = uri("<repo-dir>") }
+}
+```
+
+```bash
+./gradlew --init-script <outside-the-repo>/local-sdk.init.gradle.kts :app:assembleDebug
+```
 
 ## CI and release
 
