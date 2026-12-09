@@ -86,6 +86,11 @@ settingsEvaluated {
 }
 ```
 
+The app must also ask for that version: set the `com.adgem:adgem-android` line in
+`app/build.gradle.kts` to `<version>`. The init script only adds a repository, so with the
+published version still declared, Gradle resolves that one and the build passes against the wrong
+SDK. Commit that line only in the PR that moves the app to the new version.
+
 ```bash
 ./gradlew --init-script <outside-the-repo>/local-sdk.init.gradle.kts :app:assembleDebug
 ```
