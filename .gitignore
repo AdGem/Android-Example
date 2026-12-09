@@ -7,3 +7,6 @@
 app/build
 /captures
 .externalNativeBuild
+.kotlin
+/fastlane/gcp
+/fastlane/report.xml
