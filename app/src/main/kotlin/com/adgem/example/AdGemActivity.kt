@@ -5,7 +5,6 @@ import android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
 import androidx.appcompat.app.AppCompatActivity
 import androidx.preference.PreferenceManager
 import com.adgem.android.AdGem
-import com.adgem.android.BuildConfig
 import com.adgem.android.PlayerMetadata
 import com.adgem.example.databinding.ActivityAdgemBinding
 import java.util.UUID
@@ -20,9 +19,6 @@ class AdGemActivity : AppCompatActivity() {
 
         binding = ActivityAdgemBinding.inflate(layoutInflater)
         setContentView(binding.root)
-
-        binding.adGemSdkVersionTextView.text =
-            getString(R.string.adgem_version, BuildConfig.VERSION_NAME)
 
         binding.showOfferWallButton.setOnClickListener {
             AdGem.showOfferwall(this, player)
