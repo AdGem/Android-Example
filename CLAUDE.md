@@ -29,7 +29,7 @@ describe the same SDK version and the same API.
 ```bash
 ./gradlew :app:assembleDebug    # the APK that fastlane sends to Firebase
 ./gradlew :app:test             # what CI runs first; there are no unit tests today
-./gradlew :app:lint            # warnings only, never fails; report in app/build/reports/
+./gradlew :app:lint            # fails on lint errors, not on warnings; report in app/build/reports/
 ./gradlew :app:clean :app:build # what CI runs second
 ```
 
@@ -84,5 +84,12 @@ committed: the fastlane `release` lane sets them only inside the CI run.
 
 ## Secrets
 
-`fastlane/gcp/` is written by CI from `FIREBASE_SERVICE_ACCOUNT` and is gitignored. Nothing else in
-the repository needs a secret to build.
+`fastlane/gcp/` is written by CI from `FIREBASE_SERVICE_ACCOUNT` and is gitignored. It exists only
+on the CI runner; nothing creates it in a local checkout. Nothing else in the repository needs a
+secret to build.
+
+`.claude/settings.json` denies `Read` on `fastlane/gcp/**`, `local.properties` and keystores. Read
+it as a guard against an accidental read, not as containment: the allowed `grep`, `rg`, `head` and
+`tail` reach those paths without a prompt, and no command-prefix rule covers every way to read a
+file. Its `allow` list carries no command that writes a file or deletes a branch, though
+`gh api` can still call a mutating GitHub endpoint.
