@@ -54,9 +54,10 @@ in code. The SDK needs `compileSdk` 33 and Java 11; the app's AGP 9 and `compile
 own choice, above that floor, and the README states the SDK's requirements, not the app's. AGP 9
 supplies Kotlin itself, so the `org.jetbrains.kotlin.android` plugin must not come back.
 
-A major SDK bump is an API migration, not a version change: Dependabot opens the PR, but the app
-won't compile until `ExampleApplication`, `AdGemActivity` and every README snippet move to the
-new API. The README links the docs' migration guide rather than repeating it.
+A major SDK bump can be an API migration, not only a version change: Dependabot opens the PR,
+and when the bump removes API the app uses, the app does not compile until `ExampleApplication`,
+`AdGemActivity` and every README snippet move to the new API. The README links the docs' migration
+guide rather than repeating it.
 
 Rules the code follows because the SDK requires them:
 
@@ -121,7 +122,8 @@ on the CI runner; nothing creates it in a local checkout. Nothing else in the re
 secret to build.
 
 `.claude/settings.json` denies `Read` on `fastlane/gcp/**`, `local.properties` and keystores. Read
-it as a guard against an accidental read, not as containment: the allowed `grep`, `rg`, `head` and
+it as a guard against an accidental read, not as containment: the allowed `grep`, `head` and
 `tail` reach those paths without a prompt, and no command-prefix rule covers every way to read a
-file. Its `allow` list carries no command that writes a file or deletes a branch, though
-`gh api` can still call a mutating GitHub endpoint.
+file. The `allow` list is meant for reads and leaves out `gh api`, so any GitHub call that changes
+something prompts. It is not airtight: `git diff`, `git log` and `git show` accept
+`--output=<file>`, which writes a file.
