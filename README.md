@@ -1,9 +1,9 @@
-AdGem Android SDK
+AdGem Android SDK example
 ========
 
-Java native, mobile optimized AdGem Android SDK.
-
-This is an extended version of the simplified integration guide [here][1].
+A minimal Android app that integrates the AdGem Android SDK: it configures the SDK at launch,
+listens to its events, and shows the offer wall from a button. The full documentation is the
+[Android SDK integration guide](https://docs.adgem.com/docs/integrate/offer-delivery/pre-built/android-sdk/integration-guide).
 
 Download
 --------
@@ -11,7 +11,7 @@ Download
 
 Gradle:
 ```groovy
-implementation 'com.adgem:adgem-android:5.0.0'
+implementation 'com.adgem:adgem-android:7.0.0'
 ```
 
 Maven:
@@ -19,17 +19,9 @@ Maven:
 <dependency>
   <groupId>com.adgem</groupId>
   <artifactId>adgem-android</artifactId>
-  <version>5.0.0</version>
-  <type>pom</type>
+  <version>7.0.0</version>
+  <type>aar</type>
 </dependency>
-```
-
-build.gradle
-```groovy
-compileOptions {
-  sourceCompatibility JavaVersion.VERSION_17
-  targetCompatibility JavaVersion.VERSION_17
-}
 ```
 
 Requirements
@@ -38,24 +30,32 @@ Requirements
 | | |
 |---|---|
 | Minimum Android | 6.0 (API 23) |
-| `compileSdk` | 37 or later |
-| Android Gradle plugin | 9.1.0 or later |
+| `compileSdk` | 33 or later |
+| Java | 11 or later |
+| Kotlin | 2.0 or later, for a Kotlin app |
 
-The `compileSdk` and AGP floors come from `androidx.core:core-ktx:1.19.0`, which the SDK depends
-on — AGP 8.x builds fail to resolve it. AGP 9 supplies Kotlin itself, so a project that applied
-`org.jetbrains.kotlin.android` must drop that plugin when it upgrades; see
-[AGP built-in Kotlin](https://kotl.in/gradle/agp-built-in-kotlin).
+R8 and ProGuard rules ship inside the AAR; no extra configuration is needed.
 
-Overview
+Configure the SDK
 --------
-The SDK is initialized explicitly. Call `initialize` once before any other AdGem call —
-typically in `Application.onCreate()`:
+Call `configure` once, in `Application.onCreate()`, with your App ID and a listener. The SDK holds
+the listener until `close()`, so use your `Application` or an app-scoped object, never an
+`Activity`. Events arrive on the main thread.
 
 ```kotlin
-class ExampleApplication : Application() {
+class ExampleApplication : Application(), AdGemEventListener {
     override fun onCreate() {
         super.onCreate()
-        AdGem.get().initialize(this, AdGemConfig.Builder("ADGEM_APP_ID").build())
+        AdGem.configure(this, "YOUR_APP_ID", this)
+    }
+
+    override fun onOfferwallEvent(event: AdGemEvent) {
+        when (event) {
+            is AdGemEvent.OfferwallOpened -> { /* pause audio */ }
+            is AdGemEvent.OfferwallClosed -> { /* resume audio, refresh the balance from your server */ }
+            is AdGemEvent.OfferwallFailed -> Log.w("MyApp", "No wall: ${event.error.kind}, ${event.reason}")
+            else -> Unit
+        }
     }
 }
 ```
@@ -65,118 +65,42 @@ Register the class in your `AndroidManifest.xml`:
 <application android:name=".ExampleApplication" ... >
 ```
 
-> **Upgrading from 4.x:** `res/xml/adgem_config.xml` and the `com.adgem.Config` manifest
-> meta-data are no longer read. Delete both and pass your App ID through `AdGemConfig.Builder`.
-> The `offerwallEnabled`, `lockOrientation` and `debuggable` options have no 5.x equivalent.
+Keep an `else` branch: new event types can be added in minor releases. The events and their
+order are described in
+[Events and errors](https://docs.adgem.com/docs/integrate/offer-delivery/pre-built/android-sdk/events-and-errors).
 
-Call `close()` on logout, or before re-initializing with a different configuration.
-
-R8/ProGuard
+Show the offer wall
 --------
-All necessary R8 or Proguard configurations are automatically supplied by the library. No additional configuration is needed.
+Build the player and pass it to every show. Only the player ID is required: stable, unique per
+player, 1–255 characters of lowercase letters, digits, `-` and `_`.
 
-API overview
---------
-All communications with the SDK happen via the ```java AdGem``` class:
-```java
-AdGem adgem = AdGem.get();
-```
-There is no need to store instance of AdGem globally. The SDK will cache the instance on a first call and will always return the same one for all subsequent calls to ```AdGem.get();```
-
-### Player Metadata:
-For increased fraud protection, we require you set the `playerId` (a unique id for your user,
-max 256 characters) parameter. Call `setPlayer` once the player identity is known — this may be
-at startup or later, e.g. after login.
-
-```java
-  PlayerMetadata player = new PlayerMetadata.Builder("myPlayerId")
-    .age(23)
-    .iapTotalUsd(10)
-    .level(4)
-    .placement(2)
+```kotlin
+val player = PlayerMetadata.Builder("player-8f3a2c")
+    .age(32)
+    .level(100)
     .isPayer(true)
-    .gender(PlayerMetadata.Gender.FEMALE)
-    .createdAt(new Date())
+    .createdAt("2018-11-10 18:39:45")
     .customField1("custom_field_1")
-    .customField2("custom_field_2")
-    .customField3("custom_field_3")
-    .customField4("custom_field_4")
-    .customField5("custom_field_5")
-    .build();
+    .build()
 
-  adgem.setPlayer(player);
+AdGem.prepare(player)                 // optional: starts the session so the first show is faster
+AdGem.showOfferwall(activity, player) // from a live Activity, when the player taps
 ```
 
-`createdAt` takes a `java.util.Date` and is serialized in UTC. Values outside the documented
-bounds are logged and skipped rather than sent.
+From Java every method is static: `AdGem.showOfferwall(activity, player)`.
 
-> **Upgrading from 4.x:** `Builder.createWithPlayerId()` and the no-arg `Builder()` are replaced
-> by `Builder(String playerId)`; `setPlayerMetaData()` is now `setPlayer()`; `createdAt` takes a
-> `Date` instead of a `String`.
+Rewards
+--------
+The SDK does not report rewards on the device. AdGem sends them to your server as
+[postbacks](https://docs.adgem.com/docs/integrate/reward-mechanism/postbacks-v3); refresh the
+player's balance from your server when the wall closes.
 
-### Offer Wall:
-Once the Offer Wall is ready, AdGem will notify a subscriber via the ```OfferwallCallback```.
-Every method has a default implementation, so override only the ones you need:
-```java
-  OfferwallCallback callback = new OfferwallCallback() {
-      @Override
-      public void onOfferwallLoadingStarted() {
-          // Notifies that the offer wall loading has started.
-      }
+Log out
+--------
+Call `AdGem.close()` on logout. It releases the listener, so call `configure` again, with the
+listener, before the next show.
 
-      @Override
-      public void onOfferwallLoadingFinished() {
-          // Notifies that the offer wall has been loaded.
-      }
-
-      @Override
-      public void onOfferwallLoadingFailed(AdGemError error) {
-          // Notifies that the offer wall has failed to load.
-          // Inspect error.getKind() to handle specific cases: NOT_INITIALIZED,
-          // NOT_READY, OFFERWALL_UNAVAILABLE, INTERNAL.
-      }
-
-      @Override
-      public void onOfferwallRewardReceived(int amount) {
-          // Notifies that the user has completed an action and should be rewarded with a specified virtual currency amount.
-      }
-
-      @Override
-      public void onOfferwallClosed() {
-          // Notifies that the offer wall was closed.
-      }
-  };
-``` 
-Offer wall callback may be registered through the instance of ```AdGem```:
-```java
-AdGem adgem = AdGem.get();
-adgem.registerOfferwallCallback(callback);
-```
-Once registered, a callback will be used to deliver the offer wall updates. All callback methods
-are invoked on the main thread, and `registerOfferwallCallback` / `unregisterOfferwallCallback`
-must themselves be called from the main thread.
-
-Keep in mind that AdGem will hold a strong reference to a callback. It is the caller’s responsibility to unregister it. For example, if a callback is being registered in activity’s `onCreate()` then it must be unregistered in corresponding `onDestroy()` call.
-
-```java
-  public class GameActivity extends AppCompatActivity {
-      private AdGem adGem;
-
-      @Override
-      protected void onCreate(@Nullable Bundle savedInstanceState) {
-          ...
-          adGem = AdGem.get();
-          adGem.registerOfferwallCallback(callback);
-          ...
-      }
-
-      @Override
-      protected void onDestroy() {
-          ...
-          adGem.unregisterOfferwallCallback(callback);
-          ...
-      }
-  }
-```
-
-Offer Wall can be displayed by calling  ```adGem.showOfferwall(activity)```.
+Upgrading
+--------
+From 6.x or earlier, follow the
+[migration guide](https://docs.adgem.com/docs/resources/migrations/android-sdk-v6-migration).

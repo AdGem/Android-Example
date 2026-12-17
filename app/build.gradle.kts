@@ -30,7 +30,7 @@ android {
 }
 
 dependencies {
-    implementation("com.adgem:adgem-android:5.0.0")
+    implementation("com.adgem:adgem-android:7.0.0")
     implementation("androidx.appcompat:appcompat:1.8.0")
     implementation("com.google.android.material:material:1.14.0")
     implementation("androidx.preference:preference-ktx:1.2.1")
